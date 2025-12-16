@@ -17,22 +17,31 @@ from fastapi import FastAPI, WebSocket
 
 from app.config import settings
 from app.core.connection_manager import ConnectionManager
-from app.core.state_manager import StateManager
 from app.core.shutdown import ShutdownCoordinator
+from app.core.state_manager import StateManager
 from app.services.notification import NotificationService
+from app.services.worker_heartbeat import WorkerHeartbeatService
 from app.api.routes import router, get_connection_manager
 from app.api.websocket import websocket_endpoint
 
 # Configure logging
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s [%(process)d] %(levelname)s %(name)s - %(message)s"
+    format="%(asctime)s [%(process)d] %(levelname)s %(name)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
 
 # Global instances (initialized in lifespan)
 connection_manager: ConnectionManager | None = None
 notification_service: NotificationService | None = None
+heartbeat_service: WorkerHeartbeatService | None = None
+
+
+def get_manager_override() -> ConnectionManager:
+    """Provide the global connection manager instance."""
+    if connection_manager is None:
+        raise RuntimeError("ConnectionManager not initialized")
+    return connection_manager
 
 
 @asynccontextmanager
@@ -40,14 +49,19 @@ async def lifespan(app: FastAPI):
     """
     Application lifespan manager.
 
-    Handles startup and shutdown logic:
-    - Startup: Initialize state, connection manager, and background services
-    - Shutdown: Execute graceful shutdown sequence
+    Startup:
+      - Ensure shared state directory exists
+      - Initialize StateManager and reset startup state (if available)
+      - Create ConnectionManager
+      - Start WorkerHeartbeatService
+      - Start NotificationService
 
-    Args:
-        app: FastAPI application instance
+    Shutdown:
+      - Immediately stop accepting new WebSocket connections
+      - Stop background services (notification + heartbeat)
+      - Execute coordinated graceful shutdown (wait for WS drain or timeout)
     """
-    global connection_manager, notification_service
+    global connection_manager, notification_service, heartbeat_service
 
     # ===== STARTUP =====
     logger.info("=" * 60)
@@ -56,41 +70,69 @@ async def lifespan(app: FastAPI):
     logger.info(f"Notification interval: {settings.NOTIFICATION_INTERVAL_SECONDS}s")
     logger.info("=" * 60)
 
-    # Ensure state directory exists
     settings.ensure_state_dir()
 
-    # Initialize state manager
     state_manager = StateManager(settings.WORKER_ID)
 
-    # Set initial state (accepting connections)
-    state_manager.set_accepting_connections(True)
+    # Reset state from previous runs if method exists; otherwise do minimal init.
+    # (This prevents inheriting stale shutdown_start/accepting state.)
+    try:
+        state_manager.reset_startup_state()  # if you implemented it
+    except AttributeError:
+        state_manager.set_accepting_connections(True)
+        # Initialize own count file to 0 to avoid confusing totals after crashes
+        state_manager.update_worker_connection_count(0)
 
-    # Initialize connection manager
     connection_manager = ConnectionManager(settings.WORKER_ID, state_manager)
 
-    # Initialize and start notification service
+    # Start heartbeat first so other workers can safely rely on totals.
+    heartbeat_service = WorkerHeartbeatService(connection_manager)
+    heartbeat_service.start()
+
     notification_service = NotificationService(connection_manager)
     notification_service.start()
 
     logger.info(f"Worker {settings.WORKER_ID} startup complete")
 
     try:
-        # Application runs here
         yield
-
     finally:
         # ===== SHUTDOWN =====
         logger.warning("=" * 60)
         logger.warning(f"Worker {settings.WORKER_ID} received shutdown signal")
         logger.warning("=" * 60)
 
-        # Stop background services
-        logger.info("Stopping background services...")
-        await notification_service.stop()
+        # 1) Immediately stop accepting NEW WebSocket connections
+        # This reduces the window where new clients could still connect during shutdown.
+        if connection_manager is not None:
+            try:
+                connection_manager.state_manager.set_accepting_connections(False)
+                logger.info("Server stopped accepting new WebSocket connections")
+            except Exception as e:
+                logger.exception(f"Failed to set accepting=false during shutdown: {e}")
 
-        # Execute graceful shutdown
-        shutdown_coordinator = ShutdownCoordinator(connection_manager)
-        await shutdown_coordinator.execute()
+        # 2) Stop background services
+        if notification_service is not None:
+            try:
+                logger.info("Stopping NotificationService...")
+                await notification_service.stop()
+            except Exception as e:
+                logger.exception(f"Error stopping NotificationService: {e}")
+
+        if heartbeat_service is not None:
+            try:
+                logger.info("Stopping WorkerHeartbeatService...")
+                await heartbeat_service.stop()
+            except Exception as e:
+                logger.exception(f"Error stopping WorkerHeartbeatService: {e}")
+
+        # 3) Execute coordinated graceful shutdown (drain WS or timeout)
+        if connection_manager is not None:
+            try:
+                shutdown_coordinator = ShutdownCoordinator(connection_manager)
+                await shutdown_coordinator.execute()
+            except Exception as e:
+                logger.exception(f"ShutdownCoordinator failed: {e}")
 
         logger.info("=" * 60)
         logger.info(f"Worker {settings.WORKER_ID} shutdown complete")
@@ -105,18 +147,10 @@ app = FastAPI(
         "and graceful shutdown coordination"
     ),
     version="1.0.0",
-    lifespan=lifespan
+    lifespan=lifespan,
 )
 
-
-# Override dependency to provide connection manager instance
-def get_manager_override():
-    """Provide the global connection manager instance."""
-    if connection_manager is None:
-        raise RuntimeError("ConnectionManager not initialized")
-    return connection_manager
-
-
+# Dependency override to provide the actual ConnectionManager instance
 app.dependency_overrides[get_connection_manager] = get_manager_override
 
 # Include HTTP routes
@@ -127,26 +161,15 @@ app.include_router(router, tags=["HTTP"])
 async def ws(websocket: WebSocket):
     """
     WebSocket endpoint for real-time bidirectional communication.
-
-    Clients connect here to:
-    - Receive periodic test notifications (every 10 seconds)
-    - Send messages and receive echoes
-    - Get notified about server shutdown
-
-    Args:
-        websocket: WebSocket connection
     """
-    await websocket_endpoint(websocket, connection_manager)
+    manager = get_manager_override()
+    await websocket_endpoint(websocket, manager)
 
 
-# Root endpoint for basic info
 @app.get("/", tags=["Info"])
 async def root():
     """
     Root endpoint with basic server information.
-
-    Returns:
-        Server information and available endpoints
     """
     return {
         "service": "WebSocket Server with Graceful Shutdown",
@@ -155,23 +178,23 @@ async def root():
             "websocket": "ws://localhost:8000/ws",
             "health": "http://localhost:8000/health",
             "broadcast": "http://localhost:8000/broadcast",
-            "docs": "http://localhost:8000/docs"
+            "docs": "http://localhost:8000/docs",
         },
         "config": {
             "shutdown_timeout_seconds": settings.SHUTDOWN_TIMEOUT_SECONDS,
-            "notification_interval_seconds": settings.NOTIFICATION_INTERVAL_SECONDS
-        }
+            "notification_interval_seconds": settings.NOTIFICATION_INTERVAL_SECONDS,
+            "worker_heartbeat_seconds": getattr(settings, "WORKER_HEARTBEAT_SECONDS", None),
+        },
     }
 
 
 if __name__ == "__main__":
     import uvicorn
 
-    # For development - run with: python main.py
     uvicorn.run(
         "main:app",
         host="0.0.0.0",
         port=8000,
         reload=True,
-        log_level="info"
+        log_level="info",
     )

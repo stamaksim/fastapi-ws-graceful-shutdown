@@ -99,20 +99,15 @@ class StateManager:
 
     def set_shutdown_start_time(self, timestamp: float) -> None:
         """
-        Record when graceful shutdown was initiated.
-
-        Only the first worker to call this will set the time (atomic operation
-        via file existence check). This ensures all workers use the same
-        shutdown deadline.
-
-        Args:
-            timestamp: Unix timestamp when shutdown was initiated
+        Record shutdown start time atomically (first writer wins).
         """
         try:
-            # Only write if file doesn't exist (first writer wins)
-            if not self.shutdown_start_file.exists():
-                self.shutdown_start_file.write_text(str(timestamp))
-                logger.info(f"Shutdown start time set to {timestamp}")
+            with self.shutdown_start_file.open("x") as f:  # atomic create
+                f.write(str(timestamp))
+            logger.info(f"Shutdown start time set to {timestamp}")
+        except FileExistsError:
+            # Another worker already set it
+            return
         except Exception as e:
             logger.error(f"Failed to set shutdown start time: {e}")
 
@@ -152,8 +147,7 @@ class StateManager:
                     # Check if file is stale (worker likely dead)
                     mtime = count_file.stat().st_mtime
                     if mtime < cutoff:
-                        logger.debug(f"Removing stale count file: {count_file.name}")
-                        count_file.unlink(missing_ok=True)
+                        logger.debug(f"Skipping stale count file: {count_file.name}")
                         continue
 
                     # Read and add to total
@@ -174,6 +168,23 @@ class StateManager:
         except Exception as e:
             logger.error(f"Failed to get total connection count: {e}")
             return 0
+
+    def reset_startup_state(self) -> None:
+        """
+        Reset state that may be left from previous runs/crashes.
+        """
+        try:
+            # If a previous shutdown left this file, a new run must not inherit it
+            self.shutdown_start_file.unlink(missing_ok=True)
+        except Exception as e:
+            logger.error(f"Failed to clear shutdown_start file: {e}")
+
+        # Mark accepting on startup
+        self.set_accepting_connections(True)
+
+        # Initialize own count to 0 (useful for clean totals)
+        self.update_worker_connection_count(0)
+
 
     def cleanup_worker_state(self) -> None:
         """
