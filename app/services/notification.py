@@ -30,9 +30,9 @@ class NotificationService:
     """
 
     def __init__(
-            self,
-            connection_manager: ConnectionManager,
-            interval_seconds: int = None
+        self,
+        connection_manager: ConnectionManager,
+        interval_seconds: int = None,
     ) -> None:
         """
         Initialize notification service.
@@ -43,7 +43,7 @@ class NotificationService:
         """
         self.connection_manager = connection_manager
         self.interval_seconds = (
-                interval_seconds or settings.NOTIFICATION_INTERVAL_SECONDS
+            interval_seconds or settings.NOTIFICATION_INTERVAL_SECONDS
         )
         self._task: asyncio.Task | None = None
         self._stop_event = asyncio.Event()
@@ -64,10 +64,9 @@ class NotificationService:
         try:
             while not self._stop_event.is_set():
                 # Send notification to all connected clients
-                delivered = await self.connection_manager.broadcast({
-                    "type": "test_notification",
-                    "ts": time.time()
-                })
+                delivered = await self.connection_manager.broadcast(
+                    {"type": "test_notification", "ts": time.time()}
+                )
 
                 logger.debug(
                     f"Test notification delivered to {delivered} clients "
@@ -77,8 +76,7 @@ class NotificationService:
                 # Wait for next interval (or until stopped)
                 try:
                     await asyncio.wait_for(
-                        self._stop_event.wait(),
-                        timeout=self.interval_seconds
+                        self._stop_event.wait(), timeout=self.interval_seconds
                     )
                     # If we get here, stop was called
                     break

@@ -7,6 +7,7 @@ from typing import Any, Optional
 import websockets
 from websockets.legacy.client import WebSocketClientProtocol
 
+
 def _pretty_print(prefix: str, payload: str) -> None:
     """
     Try to pretty-print JSON payloads, fall back to raw text otherwise.
@@ -45,9 +46,7 @@ async def _writer(
         print(f">> {initial_message}")
 
     while True:
-        text = await loop.run_in_executor(
-            None, partial(input, ">> ")
-        )
+        text = await loop.run_in_executor(None, partial(input, ">> "))
         text = text.strip()
 
         if text in {"/quit", "/q"}:
@@ -92,7 +91,9 @@ async def main(
 
     try:
         async with websockets.connect(uri, ping_timeout=timeout) as ws:
-            print("connected. type messages to send, /ping, or /quit to exit.\n")
+            print(
+                "connected. type messages to send, /ping, or /quit to exit.\n"
+            )
 
             tasks: list[asyncio.Task[Any]] = [
                 asyncio.create_task(_reader(ws)),
@@ -100,11 +101,12 @@ async def main(
             ]
 
             if ping_interval:
-                tasks.append(asyncio.create_task(_auto_ping(ws, ping_interval)))
+                tasks.append(
+                    asyncio.create_task(_auto_ping(ws, ping_interval))
+                )
 
             done, pending = await asyncio.wait(
-                tasks,
-                return_when=asyncio.FIRST_COMPLETED
+                tasks, return_when=asyncio.FIRST_COMPLETED
             )
 
             # Cancel all remaining tasks

@@ -67,7 +67,9 @@ async def lifespan(app: FastAPI):
     logger.info("=" * 60)
     logger.info(f"Starting WebSocket server worker {settings.WORKER_ID}")
     logger.info(f"Shutdown timeout: {settings.SHUTDOWN_TIMEOUT_SECONDS}s")
-    logger.info(f"Notification interval: {settings.NOTIFICATION_INTERVAL_SECONDS}s")
+    logger.info(
+        f"Notification interval: {settings.NOTIFICATION_INTERVAL_SECONDS}s"
+    )
     logger.info("=" * 60)
 
     settings.ensure_state_dir()
@@ -106,10 +108,16 @@ async def lifespan(app: FastAPI):
         # This reduces the window where new clients could still connect during shutdown.
         if connection_manager is not None:
             try:
-                connection_manager.state_manager.set_accepting_connections(False)
-                logger.info("Server stopped accepting new WebSocket connections")
+                connection_manager.state_manager.set_accepting_connections(
+                    False
+                )
+                logger.info(
+                    "Server stopped accepting new WebSocket connections"
+                )
             except Exception as e:
-                logger.exception(f"Failed to set accepting=false during shutdown: {e}")
+                logger.exception(
+                    f"Failed to set accepting=false during shutdown: {e}"
+                )
 
         # 2) Stop background services
         if notification_service is not None:
@@ -183,7 +191,9 @@ async def root():
         "config": {
             "shutdown_timeout_seconds": settings.SHUTDOWN_TIMEOUT_SECONDS,
             "notification_interval_seconds": settings.NOTIFICATION_INTERVAL_SECONDS,
-            "worker_heartbeat_seconds": getattr(settings, "WORKER_HEARTBEAT_SECONDS", None),
+            "worker_heartbeat_seconds": getattr(
+                settings, "WORKER_HEARTBEAT_SECONDS", None
+            ),
         },
     }
 

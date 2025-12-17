@@ -6,6 +6,7 @@ ensuring type safety and validation.
 """
 
 from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -21,7 +22,7 @@ class BroadcastRequest(BaseModel):
         ...,
         min_length=1,
         max_length=1000,
-        description="Message to broadcast to all connected WebSocket clients"
+        description="Message to broadcast to all connected WebSocket clients",
     )
 
 
@@ -36,7 +37,9 @@ class BroadcastResponse(BaseModel):
     """
 
     status: Literal["ok"] = "ok"
-    delivered: int = Field(..., ge=0, description="Number of clients that received the message")
+    delivered: int = Field(
+        ..., ge=0, description="Number of clients that received the message"
+    )
     worker_id: str = Field(..., description="Worker process ID")
 
 
@@ -54,9 +57,15 @@ class HealthResponse(BaseModel):
 
     status: Literal["ok"] = "ok"
     worker_id: str = Field(..., description="Worker process ID")
-    accepting_ws: bool = Field(..., description="Whether server accepts new connections")
-    local_connections: int = Field(..., ge=0, description="Connections on this worker")
-    total_connections: int = Field(..., ge=0, description="Total connections across all workers")
+    accepting_ws: bool = Field(
+        ..., description="Whether server accepts new connections"
+    )
+    local_connections: int = Field(
+        ..., ge=0, description="Connections on this worker"
+    )
+    total_connections: int = Field(
+        ..., ge=0, description="Total connections across all workers"
+    )
 
 
 class WebSocketMessage(BaseModel):

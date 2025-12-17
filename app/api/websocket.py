@@ -19,8 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 async def websocket_endpoint(
-        websocket: WebSocket,
-        connection_manager: ConnectionManager
+    websocket: WebSocket, connection_manager: ConnectionManager
 ) -> None:
     """
     Handle WebSocket connections.
@@ -47,10 +46,7 @@ async def websocket_endpoint(
             "during shutdown"
         )
         await websocket.accept()
-        await websocket.close(
-            code=1012,
-            reason="server is shutting down"
-        )
+        await websocket.close(code=1012, reason="server is shutting down")
         return
 
     # Accept and register the connection
@@ -72,12 +68,10 @@ async def websocket_endpoint(
                 "type": "echo",
                 "message": message,
                 "worker_id": settings.WORKER_ID,
-                "ts": time.time()
+                "ts": time.time(),
             }
 
-            await websocket.send_text(
-                json.dumps(response, ensure_ascii=False)
-            )
+            await websocket.send_text(json.dumps(response, ensure_ascii=False))
 
     except WebSocketDisconnect:
         logger.info(
@@ -88,7 +82,7 @@ async def websocket_endpoint(
     except Exception as e:
         logger.error(
             f"Error in WebSocket handler on worker {settings.WORKER_ID}: {e}",
-            exc_info=True
+            exc_info=True,
         )
 
     finally:

@@ -7,7 +7,6 @@ worker processes using the file system as a shared state store.
 
 import logging
 import time
-from pathlib import Path
 from typing import Optional
 
 from app.config import settings
@@ -39,7 +38,9 @@ class StateManager:
         self.worker_id = worker_id
         self.accepting_file = settings.STATE_DIR / "accepting"
         self.shutdown_start_file = settings.STATE_DIR / "shutdown_start"
-        self.worker_count_file = settings.STATE_DIR / f"worker_{worker_id}_count"
+        self.worker_count_file = (
+            settings.STATE_DIR / f"worker_{worker_id}_count"
+        )
 
         logger.info(f"StateManager initialized for worker {worker_id}")
 
@@ -147,7 +148,9 @@ class StateManager:
                     # Check if file is stale (worker likely dead)
                     mtime = count_file.stat().st_mtime
                     if mtime < cutoff:
-                        logger.debug(f"Skipping stale count file: {count_file.name}")
+                        logger.debug(
+                            f"Skipping stale count file: {count_file.name}"
+                        )
                         continue
 
                     # Read and add to total
@@ -155,10 +158,14 @@ class StateManager:
                     if content:
                         count = int(content)
                         total += count
-                        logger.debug(f"Worker {count_file.stem}: {count} connections")
+                        logger.debug(
+                            f"Worker {count_file.stem}: {count} connections"
+                        )
 
                 except (ValueError, FileNotFoundError) as e:
-                    logger.debug(f"Skipping invalid count file {count_file}: {e}")
+                    logger.debug(
+                        f"Skipping invalid count file {count_file}: {e}"
+                    )
                 except Exception as e:
                     logger.error(f"Error reading count file {count_file}: {e}")
 
@@ -184,7 +191,6 @@ class StateManager:
 
         # Initialize own count to 0 (useful for clean totals)
         self.update_worker_connection_count(0)
-
 
     def cleanup_worker_state(self) -> None:
         """

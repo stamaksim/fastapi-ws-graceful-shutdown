@@ -32,9 +32,9 @@ class ShutdownCoordinator:
     """
 
     def __init__(
-            self,
-            connection_manager: ConnectionManager,
-            timeout_seconds: Optional[int] = None
+        self,
+        connection_manager: ConnectionManager,
+        timeout_seconds: Optional[int] = None,
     ) -> None:
         """
         Initialize shutdown coordinator.
@@ -44,10 +44,14 @@ class ShutdownCoordinator:
             timeout_seconds: Timeout in seconds (defaults to config value)
         """
         self.connection_manager = connection_manager
-        self.timeout_seconds = timeout_seconds or settings.SHUTDOWN_TIMEOUT_SECONDS
+        self.timeout_seconds = (
+            timeout_seconds or settings.SHUTDOWN_TIMEOUT_SECONDS
+        )
 
         logger.info(
-            f"ShutdownCoordinator initialized with {self.timeout_seconds}s timeout"
+            f"ShutdownCoordinator initialized with {
+                self.timeout_seconds
+            }s timeout"
         )
 
     async def wait_for_connections_to_close(self) -> None:
@@ -73,12 +77,13 @@ class ShutdownCoordinator:
         if shutdown_start is None:
             shutdown_start = time.time()
             await asyncio.to_thread(
-                state_manager.set_shutdown_start_time,
-                shutdown_start
+                state_manager.set_shutdown_start_time, shutdown_start
             )
             logger.info(f"Shutdown initiated at {shutdown_start}")
         else:
-            logger.info(f"Joining ongoing shutdown started at {shutdown_start}")
+            logger.info(
+                f"Joining ongoing shutdown started at {shutdown_start}"
+            )
 
         deadline = shutdown_start + self.timeout_seconds
 
@@ -115,8 +120,7 @@ class ShutdownCoordinator:
                     f"Force closing {local_count} remaining local connections."
                 )
                 await self.connection_manager.close_all(
-                    code=1012,
-                    reason="graceful shutdown timeout"
+                    code=1012, reason="graceful shutdown timeout"
                 )
                 return
 
@@ -144,11 +148,12 @@ class ShutdownCoordinator:
         logger.info("Server stopped accepting new WebSocket connections")
 
         # Step 2: Notify connected clients about shutdown
-        notification_count = await self.connection_manager.broadcast({
-            "type": "shutdown",
-            "ts": time.time()
-        })
-        logger.info(f"Shutdown notification sent to {notification_count} clients")
+        notification_count = await self.connection_manager.broadcast(
+            {"type": "shutdown", "ts": time.time()}
+        )
+        logger.info(
+            f"Shutdown notification sent to {notification_count} clients"
+        )
 
         # Step 3: Wait for graceful disconnection or timeout
         await self.wait_for_connections_to_close()

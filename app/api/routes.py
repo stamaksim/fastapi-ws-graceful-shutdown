@@ -13,11 +13,7 @@ from fastapi import APIRouter, Depends
 
 from app.config import settings
 from app.core.connection_manager import ConnectionManager
-from app.models import (
-    BroadcastRequest,
-    BroadcastResponse,
-    HealthResponse
-)
+from app.models import BroadcastRequest, BroadcastResponse, HealthResponse
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +41,7 @@ def get_connection_manager() -> ConnectionManager:
 
 @router.get("/health", response_model=HealthResponse)
 async def health_check(
-        manager: ConnectionManager = Depends(get_connection_manager)
+    manager: ConnectionManager = Depends(get_connection_manager),
 ) -> HealthResponse:
     """
     Health check endpoint.
@@ -81,14 +77,14 @@ async def health_check(
         worker_id=settings.WORKER_ID,
         accepting_ws=is_accepting,
         local_connections=local_count,
-        total_connections=total_count
+        total_connections=total_count,
     )
 
 
 @router.post("/broadcast", response_model=BroadcastResponse)
 async def broadcast_message(
-        request: BroadcastRequest,
-        manager: ConnectionManager = Depends(get_connection_manager)
+    request: BroadcastRequest,
+    manager: ConnectionManager = Depends(get_connection_manager),
 ) -> BroadcastResponse:
     """
     Broadcast a message to all WebSocket clients.
@@ -117,7 +113,7 @@ async def broadcast_message(
         "type": "broadcast",
         "message": request.message,
         "worker_id": settings.WORKER_ID,
-        "ts": time.time()
+        "ts": time.time(),
     }
 
     # Broadcast to all connected clients on this worker
@@ -128,7 +124,4 @@ async def broadcast_message(
         f"on worker {settings.WORKER_ID}"
     )
 
-    return BroadcastResponse(
-        delivered=delivered,
-        worker_id=settings.WORKER_ID
-    )
+    return BroadcastResponse(delivered=delivered, worker_id=settings.WORKER_ID)

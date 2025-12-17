@@ -8,7 +8,7 @@ including connection lifecycle, broadcasting, and state synchronization.
 import asyncio
 import json
 import logging
-from typing import Set, Dict, Any
+from typing import Any, Dict, Set
 
 from fastapi import WebSocket
 
@@ -72,8 +72,7 @@ class ConnectionManager:
 
         # Update shared state with new count
         await asyncio.to_thread(
-            self.state_manager.update_worker_connection_count,
-            count
+            self.state_manager.update_worker_connection_count, count
         )
 
         logger.info(
@@ -98,8 +97,7 @@ class ConnectionManager:
 
         # Update shared state with new count
         await asyncio.to_thread(
-            self.state_manager.update_worker_connection_count,
-            count
+            self.state_manager.update_worker_connection_count, count
         )
 
         logger.info(
@@ -185,9 +183,7 @@ class ConnectionManager:
         return delivered
 
     async def close_all(
-            self,
-            code: int = 1012,
-            reason: str = "server shutdown"
+        self, code: int = 1012, reason: str = "server shutdown"
     ) -> None:
         """
         Close all active WebSocket connections.
@@ -228,4 +224,6 @@ class ConnectionManager:
         so other workers don't include this worker in calculations.
         """
         await asyncio.to_thread(self.state_manager.cleanup_worker_state)
-        logger.info(f"ConnectionManager cleanup complete for worker {self.worker_id}")
+        logger.info(
+            f"ConnectionManager cleanup complete for worker {self.worker_id}"
+        )

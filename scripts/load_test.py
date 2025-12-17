@@ -47,7 +47,9 @@ async def load_test_client(
                 stats.messages_sent += 1
 
                 try:
-                    response = await asyncio.wait_for(ws.recv(), timeout=duration)
+                    response = await asyncio.wait_for(
+                        ws.recv(), timeout=duration
+                    )
                     if response:
                         stats.messages_received += 1
                 except asyncio.TimeoutError:
@@ -92,7 +94,9 @@ async def run_load_test(
     total_sent = sum(s.messages_sent for s in stats_list)
     total_received = sum(s.messages_received for s in stats_list)
     errors = [s.first_error for s in stats_list if s.first_error]
-    avg_duration = sum(s.duration for s in stats_list) / max(len(stats_list), 1)
+    avg_duration = sum(s.duration for s in stats_list) / max(
+        len(stats_list), 1
+    )
 
     print("=" * 60)
     print("Load test summary")
